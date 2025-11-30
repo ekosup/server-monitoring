@@ -1,0 +1,42 @@
+services:
+  monitoring:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: batik-monitoring
+    restart: unless-stopped
+    ports:
+      - "3456:3456"
+    environment:
+      # Auth credentials (CHANGE THESE IN PRODUCTION!)
+      - AUTH_USERNAME=admin
+      - AUTH_PASSWORD=${AUTH_PASSWORD:-changeme123}
+      - SESSION_SECRET=${SESSION_SECRET:-your-super-secret-key-change-this}
+      - NODE_ENV=production
+    volumes:
+      # Persist SQLite database
+      - ./data:/app/data
+
+      # Mount SSH keys from host (READ-ONLY for security)
+      # Option 1: Mount entire .ssh directory
+      - ~/.ssh:/root/.ssh:ro
+
+      # Option 2: Mount specific key only (uncomment and adjust path)
+      # - ~/.ssh/id_rsa:/root/.ssh/id_rsa:ro
+      # - ~/.ssh/id_ed25519:/root/.ssh/id_ed25519:ro
+
+      # Mount known_hosts to avoid host key verification prompts
+      # - ~/.ssh/known_hosts:/root/.ssh/known_hosts:ro
+
+    # Optional: Use host network for easier SSH access (uncomment if needed)
+    # network_mode: host
+
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3456/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+# Optional: Named volumes for better management
+# volumes:
+#   monitoring-data:

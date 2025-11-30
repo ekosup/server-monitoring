@@ -1,0 +1,83 @@
+<!-- Server Item Component -->
+<template x-for="server in servers" :key="server.id">
+ <div
+  @click="selectServer(server)"
+  :class="selectedServer?.id === server.id ? 'bg-kuma-card border-l-4 border-blue-500' : 'hover:bg-kuma-card/50 border-l-4 border-transparent'"
+  class="p-3 cursor-pointer transition-all"
+ >
+  <div class="flex items-center gap-3">
+   <!-- Status Indicator -->
+   <div
+    :class="{
+          'bg-kuma-green': server.status === 'up',
+          'bg-kuma-red': server.status === 'down',
+          'bg-kuma-yellow': server.status === 'degraded',
+          'bg-kuma-gray': server.status === 'unknown' || server.status === 'pending'
+        }"
+    class="w-3 h-3 rounded-full flex-shrink-0"
+    :class="server.status === 'up' ? 'pulse-green' : (server.status === 'down' ? 'pulse-red' : '')"
+   ></div>
+
+   <div class="flex-1 min-w-0">
+    <div class="flex items-center gap-2">
+     <div class="font-medium text-white truncate" x-text="server.name"></div>
+
+     <!-- Environment Badge -->
+     <span
+      x-show="server.environment === 'production'"
+      class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-red-500/20 text-red-400 border border-red-500/50"
+     >
+      PROD
+     </span>
+     <span
+      x-show="server.environment === 'staging'"
+      class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-yellow-500/20 text-yellow-400 border border-yellow-500/50"
+     >
+      STG
+     </span>
+     <span
+      x-show="server.environment === 'development'"
+      class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-green-500/20 text-green-400 border border-green-500/50"
+     >
+      DEV
+     </span>
+    </div>
+    <div class="text-xs text-gray-400 truncate" x-text="server.host"></div>
+   </div>
+
+   <div
+    class="text-xs text-gray-400 font-mono"
+    x-show="server.last_response_time"
+    x-text="server.last_response_time + 'ms'"
+   ></div>
+  </div>
+
+  <!-- Heartbeat Bar -->
+  <div class="flex gap-px mt-2 h-5">
+   <template x-for="(beat, idx) in getHeartbeats(server, 30)" :key="idx">
+    <div
+     :class="{
+            'bg-kuma-green': beat.status === 'success',
+            'bg-kuma-red': beat.status === 'failure' || beat.status === 'error',
+            'bg-kuma-yellow': beat.status === 'timeout',
+            'bg-gray-700': beat.status === 'empty'
+          }"
+     class="flex-1 rounded-sm heartbeat-tick cursor-pointer"
+     :title="beat.title || ''"
+    ></div>
+   </template>
+  </div>
+ </div>
+</template>
+
+<!-- Empty State -->
+<div x-show="servers.length === 0" class="p-6 text-center text-gray-500">
+ <i data-lucide="server" class="w-12 h-12 mx-auto mb-3 opacity-50"></i>
+ <div>No servers configured</div>
+ <button
+  @click="showAddServer = true"
+  class="mt-2 text-blue-400 hover:text-blue-300"
+ >
+  Add your first server
+ </button>
+</div>

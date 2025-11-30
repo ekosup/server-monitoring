@@ -1,0 +1,1659 @@
+<!DOCTYPE html>
+<html lang="en">
+ <head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BATIK Server Monitoring</title>
+ </head>
+ <body
+  class="bg-kuma-darker min-h-screen text-zinc-300"
+  x-data="app()"
+  x-init="init()"
+ >
+  <div class="flex h-screen">
+   <!-- Sidebar -->
+   <aside
+    class="w-72 bg-kuma-dark border-r border-zinc-800 flex flex-col flex-shrink-0"
+   >
+    <!-- Header -->
+    <div class="p-4 border-b border-zinc-800">
+     <div class="flex items-center justify-between">
+      <h1
+       class="text-sm font-mono font-semibold text-white flex items-center gap-2 tracking-tight"
+      >
+       <i data-lucide="terminal" class="w-4 h-4 text-kuma-green"></i>
+       BATIK
+      </h1>
+      <button
+       @click="showAddServer = true"
+       class="p-1.5 hover:bg-zinc-800 rounded transition-colors"
+       title="Add Server"
+      >
+       <i data-lucide="plus" class="w-4 h-4"></i>
+      </button>
+     </div>
+     <!-- Stats -->
+     <div class="flex gap-4 mt-3 text-xs font-mono">
+      <div class="flex items-center gap-1.5">
+       <span class="w-2 h-2 rounded-full bg-kuma-green"></span>
+       <span class="text-kuma-green" x-text="stats.up">0</span>
+      </div>
+      <div class="flex items-center gap-1.5">
+       <span class="w-2 h-2 rounded-full bg-kuma-red"></span>
+       <span class="text-kuma-red" x-text="stats.down">0</span>
+      </div>
+      <div class="flex items-center gap-1.5">
+       <span class="w-2 h-2 rounded-full bg-kuma-yellow"></span>
+       <span class="text-kuma-yellow" x-text="stats.degraded">0</span>
+      </div>
+      <div class="flex items-center gap-1.5">
+       <span class="w-2 h-2 rounded-full bg-zinc-600"></span>
+       <span class="text-zinc-500" x-text="stats.unknown">0</span>
+      </div>
+     </div>
+    </div>
+
+    <!-- Check All Button -->
+    <div class="p-3 border-b border-zinc-800">
+     <button
+      @click="checkAll()"
+      :disabled="checking"
+      class="w-full py-2 px-3 bg-kuma-green/90 hover:bg-kuma-green disabled:opacity-50 rounded text-black text-xs font-mono font-semibold transition-all flex items-center justify-center gap-2 uppercase tracking-wide"
+     >
+      <i
+       data-lucide="refresh-cw"
+       class="w-3.5 h-3.5"
+       :class="checking ? 'animate-spin' : ''"
+      ></i>
+      <span x-text="checking ? 'Checking...' : 'Check All'"></span>
+     </button>
+    </div>
+
+    <!-- Server List -->
+    <div class="flex-1 overflow-y-auto">
+     <template x-for="server in servers" :key="server.id">
+      <div
+       @click="selectServer(server)"
+       :class="selectedServer?.id === server.id ? 'bg-zinc-800/80 border-l-2 border-kuma-green' : 'hover:bg-zinc-800/40 border-l-2 border-transparent'"
+       class="px-3 py-2.5 cursor-pointer transition-all"
+      >
+       <div class="flex items-center gap-2.5">
+        <div
+         :class="{'bg-kuma-green': server.status === 'up', 'bg-kuma-red': server.status === 'down', 'bg-kuma-yellow': server.status === 'degraded', 'bg-zinc-600': server.status === 'unknown' || server.status === 'pending'}"
+         class="w-2 h-2 rounded-full flex-shrink-0"
+         :class="server.status === 'up' ? 'pulse-green' : (server.status === 'down' ? 'pulse-red' : '')"
+        ></div>
+        <div class="flex-1 min-w-0">
+         <div class="flex items-center gap-2">
+          <div
+           class="font-mono text-sm text-zinc-200 truncate"
+           x-text="server.name"
+          ></div>
+          <span
+           x-show="server.environment === 'production'"
+           class="px-1 py-0.5 text-[9px] font-mono font-bold rounded-sm bg-kuma-red/20 text-kuma-red uppercase"
+          >
+           prod
+          </span>
+          <span
+           x-show="server.environment === 'staging'"
+           class="px-1 py-0.5 text-[9px] font-mono font-bold rounded-sm bg-kuma-yellow/20 text-kuma-yellow uppercase"
+          >
+           stg
+          </span>
+          <span
+           x-show="server.environment === 'development'"
+           class="px-1 py-0.5 text-[9px] font-mono font-bold rounded-sm bg-kuma-green/20 text-kuma-green uppercase"
+          >
+           dev
+          </span>
+         </div>
+         <div
+          class="text-[11px] font-mono text-zinc-500 truncate"
+          x-text="server.host"
+         ></div>
+        </div>
+        <div
+         class="text-[11px] text-zinc-500 font-mono tabular-nums"
+         x-show="server.last_response_time"
+         x-text="server.last_response_time + 'ms'"
+        ></div>
+       </div>
+       <!-- Heartbeat Bar -->
+       <div class="flex gap-px mt-2 h-4">
+        <template x-for="(beat, idx) in getHeartbeats(server, 30)" :key="idx">
+         <div
+          :class="{'bg-kuma-green': beat.status === 'success', 'bg-kuma-red': beat.status === 'failure' || beat.status === 'error', 'bg-kuma-yellow': beat.status === 'timeout', 'bg-zinc-800': beat.status === 'empty'}"
+          class="flex-1 rounded-[2px] cursor-pointer heartbeat-tick"
+          :title="beat.title || ''"
+         ></div>
+        </template>
+       </div>
+      </div>
+     </template>
+     <!-- Empty State -->
+     <div x-show="servers.length === 0" class="p-6 text-center text-gray-500">
+      <i data-lucide="server" class="w-12 h-12 mx-auto mb-3 opacity-50"></i>
+      <div>No servers configured</div>
+      <button
+       @click="showAddServer = true"
+       class="mt-2 text-blue-400 hover:text-blue-300"
+      >
+       Add your first server
+      </button>
+     </div>
+    </div>
+
+    <!-- Footer -->
+    <div class="p-2 border-t border-zinc-800 space-y-1.5">
+     <div class="flex gap-1.5">
+      <button
+       @click="activeView = 'jump-servers'"
+       :class="activeView === 'jump-servers' ? 'bg-kuma-green text-black' : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-400'"
+       class="flex-1 py-1.5 px-2 text-[10px] font-mono uppercase tracking-wide rounded transition-colors flex items-center justify-center gap-1.5"
+      >
+       <i data-lucide="arrow-right-left" class="w-3 h-3"></i>
+       Jump
+      </button>
+      <button
+       @click="openDockerView()"
+       :class="activeView === 'docker' ? 'bg-kuma-green text-black' : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-400'"
+       class="flex-1 py-1.5 px-2 text-[10px] font-mono uppercase tracking-wide rounded transition-colors flex items-center justify-center gap-1.5"
+       :disabled="!selectedServer"
+      >
+       <i data-lucide="box" class="w-3 h-3"></i>
+       Docker
+      </button>
+     </div>
+     <div class="flex gap-1.5">
+      <button
+       @click="openStatistics()"
+       :class="activeView === 'statistics' ? 'bg-kuma-green text-black' : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-400'"
+       class="flex-1 py-1.5 px-2 text-[10px] font-mono uppercase tracking-wide rounded transition-colors flex items-center justify-center gap-1.5"
+      >
+       <i data-lucide="bar-chart-2" class="w-3 h-3"></i>
+       Stats
+      </button>
+      <button
+       @click="activeView = 'activity'"
+       :class="activeView === 'activity' ? 'bg-kuma-green text-black' : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-400'"
+       class="flex-1 py-1.5 px-2 text-[10px] font-mono uppercase tracking-wide rounded transition-colors flex items-center justify-center gap-1.5"
+      >
+       <i data-lucide="scroll-text" class="w-3 h-3"></i>
+       Activity
+      </button>
+     </div>
+    </div>
+   </aside>
+
+   <!-- Main Content -->
+   <main class="flex-1 overflow-y-auto bg-kuma-darker">
+    <!-- Server Detail View -->
+    <div x-show="selectedServer && activeView === 'servers'" x-cloak>
+     <div class="bg-kuma-dark border-b border-zinc-800 p-5">
+      <div class="flex items-start justify-between">
+       <div class="flex items-center gap-3">
+        <div
+         :class="{'bg-kuma-green': selectedServer?.status === 'up', 'bg-kuma-red': selectedServer?.status === 'down', 'bg-kuma-yellow': selectedServer?.status === 'degraded', 'bg-zinc-700': selectedServer?.status === 'unknown'}"
+         class="w-10 h-10 rounded flex items-center justify-center text-white"
+        >
+         <i
+          data-lucide="check"
+          class="w-5 h-5"
+          x-show="selectedServer?.status === 'up'"
+         ></i>
+         <i
+          data-lucide="x"
+          class="w-5 h-5"
+          x-show="selectedServer?.status === 'down'"
+         ></i>
+         <i
+          data-lucide="alert-triangle"
+          class="w-5 h-5"
+          x-show="selectedServer?.status === 'degraded'"
+         ></i>
+         <i
+          data-lucide="help-circle"
+          class="w-5 h-5"
+          x-show="selectedServer?.status === 'unknown'"
+         ></i>
+        </div>
+        <div>
+         <h2
+          class="text-lg font-mono font-semibold text-white"
+          x-text="selectedServer?.name"
+         ></h2>
+         <div class="text-zinc-500 font-mono text-xs flex items-center gap-2">
+          <span
+           x-text="selectedServer?.host + ':' + selectedServer?.port"
+          ></span>
+         </div>
+        </div>
+       </div>
+       <div class="flex gap-1.5">
+        <button
+         @click="pingServer(selectedServer)"
+         class="px-3 py-1.5 bg-kuma-green hover:brightness-110 rounded text-black text-xs font-mono font-semibold transition-all flex items-center gap-1.5"
+        >
+         <i data-lucide="zap" class="w-3 h-3"></i>
+         PING
+        </button>
+        <button
+         @click="openEditServer()"
+         class="px-3 py-1.5 bg-zinc-800 hover:bg-zinc-700 rounded text-xs font-mono text-zinc-400 transition-colors flex items-center gap-1.5"
+        >
+         <i data-lucide="pencil" class="w-3 h-3"></i>
+         EDIT
+        </button>
+        <button
+         @click="deleteServer()"
+         class="px-3 py-1.5 bg-kuma-red/20 hover:bg-kuma-red/30 text-kuma-red rounded text-xs font-mono transition-colors"
+        >
+         <i data-lucide="trash-2" class="w-3 h-3"></i>
+        </button>
+       </div>
+      </div>
+     </div>
+     <div class="p-5 space-y-4">
+      <!-- Stats Cards -->
+      <div class="grid grid-cols-4 gap-3">
+       <div class="bg-kuma-dark rounded p-3 border border-zinc-800">
+        <div
+         class="text-zinc-500 text-[10px] font-mono uppercase tracking-wide"
+        >
+         Status
+        </div>
+        <div
+         :class="{'text-kuma-green': selectedServer?.status === 'up', 'text-kuma-red': selectedServer?.status === 'down', 'text-kuma-yellow': selectedServer?.status === 'degraded'}"
+         class="text-xl font-mono font-bold uppercase mt-1"
+         x-text="selectedServer?.status"
+        ></div>
+       </div>
+       <div class="bg-kuma-dark rounded p-3 border border-zinc-800">
+        <div
+         class="text-zinc-500 text-[10px] font-mono uppercase tracking-wide"
+        >
+         Response
+        </div>
+        <div class="text-xl font-mono font-bold text-white mt-1">
+         <span x-text="selectedServer?.last_response_time || '-'"></span>
+         <span
+          class="text-xs text-zinc-500"
+          x-show="selectedServer?.last_response_time"
+         >
+          ms
+         </span>
+        </div>
+       </div>
+       <div class="bg-kuma-dark rounded p-3 border border-zinc-800">
+        <div
+         class="text-zinc-500 text-[10px] font-mono uppercase tracking-wide"
+        >
+         Last Check
+        </div>
+        <div
+         class="text-sm font-mono text-zinc-300 mt-1"
+         x-text="formatTime(selectedServer?.last_check_at) || 'Never'"
+        ></div>
+       </div>
+       <div class="bg-kuma-dark rounded p-3 border border-zinc-800">
+        <div
+         class="text-zinc-500 text-[10px] font-mono uppercase tracking-wide"
+        >
+         Environment
+        </div>
+        <div
+         class="text-sm font-mono text-zinc-300 uppercase mt-1"
+         x-text="selectedServer?.environment || 'N/A'"
+        ></div>
+       </div>
+      </div>
+      <!-- Advanced Monitoring Status (Phase 3) -->
+      <div
+       class="grid grid-cols-3 gap-3"
+       x-show="selectedServer?.http_check_enabled || selectedServer?.tcp_check_enabled || selectedServer?.ssl_check_enabled"
+      >
+       <!-- HTTP Check Status -->
+       <div
+        class="bg-kuma-dark rounded p-3 border border-zinc-800"
+        x-show="selectedServer?.http_check_enabled"
+       >
+        <div class="flex items-center gap-2 mb-2">
+         <i data-lucide="globe" class="w-4 h-4 text-blue-400"></i>
+         <span
+          class="text-zinc-500 text-[10px] font-mono uppercase tracking-wide"
+         >
+          HTTP Check
+         </span>
+        </div>
+        <div class="flex items-center gap-2">
+         <div
+          :class="selectedServer?.http_status === 'up' ? 'bg-kuma-green' : 'bg-kuma-red'"
+          class="w-2 h-2 rounded-full"
+         ></div>
+         <span
+          class="text-sm font-mono font-bold"
+          :class="selectedServer?.http_status === 'up' ? 'text-kuma-green' : 'text-kuma-red'"
+          x-text="selectedServer?.http_status?.toUpperCase() || 'N/A'"
+         ></span>
+        </div>
+        <div
+         class="text-xs text-gray-500 mt-1 truncate"
+         x-text="selectedServer?.http_check_url"
+        ></div>
+       </div>
+       <!-- TCP Check Status -->
+       <div
+        class="bg-kuma-dark rounded p-3 border border-zinc-800"
+        x-show="selectedServer?.tcp_check_enabled"
+       >
+        <div class="flex items-center gap-2 mb-2">
+         <i data-lucide="network" class="w-4 h-4 text-purple-400"></i>
+         <span
+          class="text-zinc-500 text-[10px] font-mono uppercase tracking-wide"
+         >
+          TCP Ports
+         </span>
+        </div>
+        <div class="flex flex-wrap gap-1">
+         <template
+          x-for="port in (selectedServer?.tcp_check_ports || '').split(',')"
+          :key="port"
+         >
+          <span
+           class="px-1.5 py-0.5 text-[10px] font-mono rounded-sm bg-zinc-800 text-zinc-300"
+           x-text="port.trim()"
+          ></span>
+         </template>
+        </div>
+        <div
+         class="text-[10px] font-mono text-zinc-500 mt-1"
+         x-text="selectedServer?.tcp_status || 'Checking...'"
+        ></div>
+       </div>
+       <!-- SSL Status -->
+       <div
+        class="bg-kuma-dark rounded p-3 border border-zinc-800"
+        x-show="selectedServer?.ssl_check_enabled"
+       >
+        <div class="flex items-center gap-2 mb-2">
+         <i data-lucide="shield-check" class="w-4 h-4 text-kuma-green"></i>
+         <span
+          class="text-zinc-500 text-[10px] font-mono uppercase tracking-wide"
+         >
+          SSL Certificate
+         </span>
+        </div>
+        <div class="flex items-center gap-2">
+         <div
+          :class="{
+          'bg-kuma-green': selectedServer?.ssl_days_remaining > 30,
+          'bg-kuma-yellow': selectedServer?.ssl_days_remaining <= 30 && selectedServer?.ssl_days_remaining > 7,
+          'bg-kuma-red': selectedServer?.ssl_days_remaining <= 7
+         }"
+          class="w-2 h-2 rounded-full"
+         ></div>
+         <span class="text-sm font-mono font-bold text-white">
+          <span x-text="selectedServer?.ssl_days_remaining || '?'"></span>
+          <span class="text-[10px] text-zinc-500">days</span>
+         </span>
+        </div>
+        <div
+         class="text-[10px] font-mono text-zinc-500 mt-1"
+         x-text="selectedServer?.ssl_check_domain"
+        ></div>
+       </div>
+      </div>
+      <!-- Heartbeat History -->
+      <div class="bg-kuma-dark rounded p-4 border border-zinc-800">
+       <h3
+        class="font-mono font-medium text-zinc-300 mb-3 flex items-center gap-2 text-sm uppercase tracking-wide"
+       >
+        <i data-lucide="activity" class="w-4 h-4 text-kuma-green"></i>
+        Heartbeat History
+       </h3>
+       <div class="flex gap-[2px] h-8">
+        <template
+         x-for="(beat, idx) in getHeartbeats(selectedServer, 60)"
+         :key="idx"
+        >
+         <div
+          :class="{'bg-kuma-green': beat.status === 'success', 'bg-kuma-red': beat.status === 'failure', 'bg-kuma-yellow': beat.status === 'timeout', 'bg-zinc-800': beat.status === 'empty'}"
+          class="flex-1 rounded-[2px] cursor-pointer heartbeat-tick"
+          :title="beat.title || ''"
+         ></div>
+        </template>
+       </div>
+      </div>
+      <!-- Recent Events -->
+      <div class="bg-kuma-dark rounded border border-zinc-800 overflow-hidden">
+       <div class="px-3 py-2 border-b border-zinc-800">
+        <h3
+         class="font-mono text-[10px] uppercase tracking-wide text-zinc-400 flex items-center gap-2"
+        >
+         <i data-lucide="scroll-text" class="w-3 h-3 text-kuma-green"></i>
+         Recent Events
+        </h3>
+       </div>
+       <div class="divide-y divide-zinc-800/50 max-h-64 overflow-y-auto">
+        <template
+         x-for="event in getServerEvents(selectedServer)"
+         :key="event.id"
+        >
+         <div class="px-3 py-2 flex items-center gap-2">
+          <div
+           :class="{'bg-kuma-green': event.status === 'success', 'bg-kuma-red': event.status === 'failure'}"
+           class="w-1.5 h-1.5 rounded-full"
+          ></div>
+          <div class="flex-1">
+           <span
+            class="text-xs font-mono text-zinc-300"
+            x-text="event.message || event.status"
+           ></span>
+          </div>
+          <div
+           class="text-[10px] text-zinc-500 font-mono tabular-nums"
+           x-text="event.response_time_ms ? event.response_time_ms + 'ms' : '-'"
+          ></div>
+          <div
+           class="text-[10px] font-mono text-zinc-600"
+           x-text="formatTime(event.checked_at)"
+          ></div>
+         </div>
+        </template>
+        <div
+         x-show="!selectedServer?.heartbeats?.length"
+         class="p-6 text-center text-zinc-600 text-xs font-mono"
+        >
+         No events yet
+        </div>
+       </div>
+      </div>
+     </div>
+    </div>
+
+    <!-- No Server Selected -->
+    <div
+     x-show="!selectedServer && activeView === 'servers'"
+     class="h-full flex items-center justify-center"
+    >
+     <div class="text-center text-zinc-600">
+      <i
+       data-lucide="mouse-pointer-click"
+       class="w-12 h-12 mx-auto mb-3 opacity-30"
+      ></i>
+      <div class="text-sm font-mono">Select a server to view details</div>
+     </div>
+    </div>
+
+    <!-- Jump Servers View -->
+    <div x-show="activeView === 'jump-servers'" x-cloak class="p-5">
+     <div class="flex justify-between items-center mb-4">
+      <h2
+       class="text-sm font-mono font-semibold text-white flex items-center gap-2 uppercase tracking-wide"
+      >
+       <i data-lucide="arrow-right-left" class="w-4 h-4 text-kuma-green"></i>
+       Jump Servers
+      </h2>
+      <button
+       @click="showAddJumpServer = true"
+       class="px-3 py-1.5 bg-kuma-green hover:brightness-110 rounded text-black text-xs font-mono font-semibold transition-all flex items-center gap-1.5"
+      >
+       <i data-lucide="plus" class="w-3 h-3"></i>
+       ADD
+      </button>
+     </div>
+     <div class="grid gap-2">
+      <template x-for="js in jumpServers" :key="js.id">
+       <div class="bg-kuma-dark rounded p-3 border border-zinc-800">
+        <div class="flex items-center justify-between">
+         <div class="flex items-center gap-3">
+          <div
+           class="w-8 h-8 bg-zinc-800 rounded flex items-center justify-center"
+          >
+           <i data-lucide="server" class="w-4 h-4 text-kuma-green"></i>
+          </div>
+          <div>
+           <div class="font-mono text-sm text-zinc-200" x-text="js.name"></div>
+           <div
+            class="text-[10px] font-mono text-zinc-500"
+            x-text="js.username + '@' + js.host + ':' + js.port"
+           ></div>
+          </div>
+         </div>
+         <div class="flex gap-1.5">
+          <button
+           @click="testJumpServer(js)"
+           class="px-2 py-1 bg-zinc-800 hover:bg-zinc-700 rounded text-xs font-mono text-zinc-400"
+          >
+           <i data-lucide="zap" class="w-3 h-3"></i>
+          </button>
+          <button
+           @click="deleteJumpServer(js)"
+           class="px-2 py-1 bg-kuma-red/20 hover:bg-kuma-red/30 text-kuma-red rounded text-xs"
+          >
+           <i data-lucide="trash-2" class="w-3 h-3"></i>
+          </button>
+         </div>
+        </div>
+       </div>
+      </template>
+      <div
+       x-show="jumpServers.length === 0"
+       class="text-center py-8 text-zinc-600 text-xs font-mono"
+      >
+       No jump servers configured
+      </div>
+     </div>
+     <button
+      @click="activeView = 'servers'"
+      class="mt-4 text-zinc-500 hover:text-zinc-400 flex items-center gap-1 text-xs font-mono"
+     >
+      <i data-lucide="arrow-left" class="w-3 h-3"></i>
+      Back
+     </button>
+    </div>
+
+    <!-- Activity View -->
+    <div x-show="activeView === 'activity'" x-cloak class="p-5">
+     <h2
+      class="text-sm font-mono font-semibold text-white mb-4 flex items-center gap-2 uppercase tracking-wide"
+     >
+      <i data-lucide="scroll-text" class="w-4 h-4 text-kuma-green"></i>
+      Recent Activity
+     </h2>
+     <div class="bg-kuma-dark rounded border border-zinc-800 overflow-hidden">
+      <div class="divide-y divide-zinc-800/50">
+       <template x-for="result in recentResults" :key="result.id">
+        <div class="px-3 py-2 flex items-center gap-3">
+         <div
+          :class="result.status === 'success' ? 'bg-kuma-green' : 'bg-kuma-red'"
+          class="w-1.5 h-1.5 rounded-full"
+         ></div>
+         <div class="flex-1">
+          <div
+           class="font-mono text-xs text-zinc-200"
+           x-text="result.server_name"
+          ></div>
+          <div
+           class="text-[10px] font-mono text-zinc-500"
+           x-text="result.message || result.status"
+          ></div>
+         </div>
+         <div
+          class="text-[10px] text-zinc-500 font-mono tabular-nums"
+          x-text="result.response_time_ms + 'ms'"
+         ></div>
+         <div
+          class="text-[10px] font-mono text-zinc-600"
+          x-text="formatTime(result.checked_at)"
+         ></div>
+        </div>
+       </template>
+       <div
+        x-show="recentResults.length === 0"
+        class="p-6 text-center text-zinc-600 text-xs font-mono"
+       >
+        No recent activity
+       </div>
+      </div>
+     </div>
+     <button
+      @click="activeView = 'servers'"
+      class="mt-4 text-zinc-500 hover:text-zinc-400 flex items-center gap-1 text-xs font-mono"
+     >
+      <i data-lucide="arrow-left" class="w-3 h-3"></i>
+      Back
+     </button>
+    </div>
+
+    <!-- Docker View -->
+    <div x-show="activeView === 'docker'" x-cloak class="p-6">
+     <div class="flex justify-between items-center mb-6">
+      <div>
+       <h2
+        class="text-sm font-mono font-semibold text-white flex items-center gap-2 uppercase tracking-wide"
+       >
+        <i data-lucide="container" class="w-4 h-4 text-kuma-green"></i>
+        Docker Containers
+       </h2>
+       <p
+        class="text-zinc-500 text-[10px] font-mono mt-0.5"
+        x-text="selectedServer?.name"
+       ></p>
+      </div>
+      <button
+       @click="loadContainers()"
+       :disabled="docker.loading"
+       class="px-3 py-1.5 bg-kuma-green hover:brightness-110 disabled:opacity-50 rounded text-black text-xs font-mono font-semibold transition-all flex items-center gap-1.5"
+      >
+       <i
+        data-lucide="refresh-cw"
+        class="w-3 h-3"
+        :class="docker.loading ? 'animate-spin' : ''"
+       ></i>
+       REFRESH
+      </button>
+     </div>
+     <div class="grid grid-cols-4 gap-2 mb-4">
+      <div class="bg-kuma-dark rounded p-3 border border-zinc-800">
+       <div class="text-zinc-500 text-[10px] font-mono uppercase">Total</div>
+       <div
+        class="text-lg font-mono font-bold text-white"
+        x-text="docker.containers.length"
+       ></div>
+      </div>
+      <div class="bg-kuma-dark rounded p-3 border border-zinc-800">
+       <div class="text-zinc-500 text-[10px] font-mono uppercase">Running</div>
+       <div
+        class="text-lg font-mono font-bold text-kuma-green"
+        x-text="docker.containers.filter(c => c.state === 'running').length"
+       ></div>
+      </div>
+      <div class="bg-kuma-dark rounded p-3 border border-zinc-800">
+       <div class="text-zinc-500 text-[10px] font-mono uppercase">Stopped</div>
+       <div
+        class="text-lg font-mono font-bold text-kuma-red"
+        x-text="docker.containers.filter(c => c.state === 'exited').length"
+       ></div>
+      </div>
+      <div class="bg-kuma-dark rounded p-3 border border-zinc-800">
+       <div class="text-zinc-500 text-[10px] font-mono uppercase">Other</div>
+       <div
+        class="text-lg font-mono font-bold text-kuma-yellow"
+        x-text="docker.containers.filter(c => !['running', 'exited'].includes(c.state)).length"
+       ></div>
+      </div>
+     </div>
+     <div class="bg-kuma-dark rounded border border-zinc-800 overflow-hidden">
+      <div
+       class="px-3 py-2 border-b border-zinc-800 flex items-center justify-between"
+      >
+       <h3 class="font-mono text-[10px] uppercase tracking-wide text-zinc-400">
+        Containers
+       </h3>
+       <label
+        class="flex items-center gap-2 text-[10px] font-mono text-zinc-500"
+       >
+        <input
+         type="checkbox"
+         x-model="docker.showAll"
+         @change="loadContainers()"
+         class="rounded-sm bg-kuma-darker border-zinc-700"
+        />
+        Show stopped
+       </label>
+      </div>
+      <div x-show="docker.loading" class="p-6 text-center">
+       <div
+        class="animate-spin w-6 h-6 border-2 border-kuma-green border-t-transparent rounded-full mx-auto"
+       ></div>
+      </div>
+      <div
+       x-show="docker.error && !docker.loading"
+       class="p-6 text-center text-kuma-red text-xs font-mono"
+       x-text="docker.error"
+      ></div>
+      <div
+       x-show="!docker.loading && !docker.error"
+       class="divide-y divide-zinc-800/50"
+      >
+       <template x-for="container in docker.containers" :key="container.id">
+        <div class="px-3 py-2 hover:bg-zinc-800/30">
+         <div class="flex items-center gap-3">
+          <div
+           :class="{'bg-kuma-green': container.state === 'running', 'bg-kuma-red': container.state === 'exited', 'bg-kuma-yellow': container.state === 'paused'}"
+           class="w-1.5 h-1.5 rounded-full"
+          ></div>
+          <div class="flex-1 min-w-0">
+           <div class="flex items-center gap-2">
+            <span
+             class="font-mono text-xs text-zinc-200"
+             x-text="container.name"
+            ></span>
+            <span
+             class="text-[10px] font-mono px-1.5 py-0.5 rounded-sm"
+             :class="{'bg-kuma-green/20 text-kuma-green': container.state === 'running', 'bg-kuma-red/20 text-kuma-red': container.state === 'exited'}"
+             x-text="container.state"
+            ></span>
+           </div>
+           <div
+            class="text-[10px] font-mono text-zinc-500 truncate"
+            x-text="container.image"
+           ></div>
+          </div>
+          <div class="flex gap-1">
+           <template x-if="container.state !== 'running'">
+            <button
+             @click="containerAction(container.id, 'start')"
+             class="p-1.5 hover:bg-kuma-green/20 text-kuma-green rounded"
+             title="Start"
+            >
+             <i data-lucide="play" class="w-3 h-3"></i>
+            </button>
+           </template>
+           <template x-if="container.state === 'running'">
+            <button
+             @click="containerAction(container.id, 'stop')"
+             class="p-1.5 hover:bg-kuma-red/20 text-kuma-red rounded"
+             title="Stop"
+            >
+             <i data-lucide="square" class="w-3 h-3"></i>
+            </button>
+           </template>
+           <button
+            @click="containerAction(container.id, 'restart')"
+            class="p-1.5 hover:bg-kuma-yellow/20 text-kuma-yellow rounded"
+            title="Restart"
+           >
+            <i data-lucide="rotate-cw" class="w-3 h-3"></i>
+           </button>
+           <button
+            @click="showContainerLogs(container)"
+            class="p-1.5 hover:bg-zinc-700 text-zinc-400 rounded"
+            title="Logs"
+           >
+            <i data-lucide="scroll-text" class="w-3 h-3"></i>
+           </button>
+          </div>
+         </div>
+        </div>
+       </template>
+       <div
+        x-show="docker.containers.length === 0"
+        class="p-6 text-center text-zinc-600 text-xs font-mono"
+       >
+        No containers found
+       </div>
+      </div>
+     </div>
+     <button
+      @click="activeView = 'servers'"
+      class="mt-4 text-zinc-500 hover:text-zinc-400 flex items-center gap-1 text-xs font-mono"
+     >
+      <i data-lucide="arrow-left" class="w-3 h-3"></i>
+      Back
+     </button>
+    </div>
+
+    <!-- Statistics View -->
+    <div x-show="activeView === 'statistics'" x-cloak class="p-5">
+     <div class="flex justify-between items-center mb-4">
+      <h2
+       class="text-sm font-mono font-semibold text-white flex items-center gap-2 uppercase tracking-wide"
+      >
+       <i data-lucide="bar-chart-3" class="w-4 h-4 text-kuma-green"></i>
+       Statistics
+      </h2>
+      <div class="flex gap-1">
+       <template x-for="period in ['24h', '7d', '30d']" :key="period">
+        <button
+         @click="changeStatsPeriod(period)"
+         :class="statistics.selectedPeriod === period ? 'bg-kuma-green text-black' : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-400'"
+         class="px-3 py-1 rounded text-[10px] font-mono font-semibold transition-colors"
+         x-text="period"
+        ></button>
+       </template>
+      </div>
+     </div>
+     <div
+      x-show="statistics.loading"
+      class="flex items-center justify-center py-8"
+     >
+      <div
+       class="animate-spin w-6 h-6 border-2 border-kuma-green border-t-transparent rounded-full"
+      ></div>
+     </div>
+     <div x-show="!statistics.loading" class="space-y-4">
+      <div class="grid grid-cols-4 gap-2" x-show="statistics.dashboard">
+       <div class="bg-kuma-dark rounded p-3 border border-zinc-800">
+        <div class="text-zinc-500 text-[10px] font-mono uppercase">
+         Total Servers
+        </div>
+        <div
+         class="text-lg font-mono font-bold text-white"
+         x-text="statistics.dashboard?.servers?.total || 0"
+        ></div>
+       </div>
+       <div class="bg-kuma-dark rounded p-3 border border-zinc-800">
+        <div class="text-zinc-500 text-[10px] font-mono uppercase">
+         Checks (24h)
+        </div>
+        <div
+         class="text-lg font-mono font-bold text-white"
+         x-text="statistics.dashboard?.last24h?.totalChecks || 0"
+        ></div>
+       </div>
+       <div class="bg-kuma-dark rounded p-3 border border-zinc-800">
+        <div class="text-zinc-500 text-[10px] font-mono uppercase">
+         Uptime (24h)
+        </div>
+        <div class="text-lg font-mono font-bold text-kuma-green">
+         <span
+          x-text="(statistics.dashboard?.last24h?.uptimePercentage || 0).toFixed(2)"
+         ></span>
+         <span class="text-xs">%</span>
+        </div>
+       </div>
+       <div class="bg-kuma-dark rounded p-3 border border-zinc-800">
+        <div class="text-zinc-500 text-[10px] font-mono uppercase">
+         Avg Response
+        </div>
+        <div class="text-lg font-mono font-bold text-white">
+         <span
+          x-text="statistics.dashboard?.last24h?.avgResponseTime || 0"
+         ></span>
+         <span class="text-xs text-zinc-500">ms</span>
+        </div>
+       </div>
+      </div>
+      <div class="bg-kuma-dark rounded border border-zinc-800 overflow-hidden">
+       <div class="px-3 py-2 border-b border-zinc-800">
+        <h3 class="font-mono text-[10px] uppercase tracking-wide text-zinc-400">
+         Server Uptime
+        </h3>
+       </div>
+       <div class="divide-y divide-zinc-800/50">
+        <template x-for="stat in statistics.uptime" :key="stat.serverId">
+         <div class="px-3 py-2">
+          <div class="flex items-center justify-between mb-1">
+           <span
+            class="font-mono text-xs text-zinc-200"
+            x-text="stat.serverName"
+           ></span>
+           <span class="font-mono text-xs font-bold text-kuma-green">
+            <span x-text="stat.uptimePercentage.toFixed(2)"></span>
+            %
+           </span>
+          </div>
+          <div class="h-1 bg-zinc-800 rounded-full overflow-hidden">
+           <div
+            class="h-full bg-kuma-green rounded-full"
+            :style="'width: ' + stat.uptimePercentage + '%'"
+           ></div>
+          </div>
+         </div>
+        </template>
+        <div
+         x-show="statistics.uptime.length === 0"
+         class="p-6 text-center text-zinc-600 text-xs font-mono"
+        >
+         No data
+        </div>
+       </div>
+      </div>
+      <!-- SSL Certificate Status -->
+      <div
+       class="bg-kuma-dark rounded border border-zinc-800 overflow-hidden"
+       x-show="statistics.sslStatus && statistics.sslStatus.length > 0"
+      >
+       <div class="px-3 py-2 border-b border-zinc-800">
+        <h3
+         class="font-mono text-[10px] uppercase tracking-wide text-zinc-400 flex items-center gap-2"
+        >
+         <i data-lucide="shield-check" class="w-3 h-3 text-kuma-green"></i>
+         SSL Certificates
+        </h3>
+       </div>
+       <div class="divide-y divide-zinc-800/50">
+        <template x-for="ssl in statistics.sslStatus" :key="ssl.serverId">
+         <div class="px-3 py-2 flex items-center justify-between">
+          <div>
+           <span
+            class="font-mono text-xs text-zinc-200"
+            x-text="ssl.serverName"
+           ></span>
+           <div
+            class="text-[10px] font-mono text-zinc-500"
+            x-text="ssl.domain"
+           ></div>
+          </div>
+          <div class="flex items-center gap-2">
+           <div
+            :class="{
+            'bg-kuma-green/20 text-kuma-green border-kuma-green/50': ssl.daysRemaining > 30,
+            'bg-kuma-yellow/20 text-kuma-yellow border-kuma-yellow/50': ssl.daysRemaining <= 30 && ssl.daysRemaining > 7,
+            'bg-kuma-red/20 text-kuma-red border-kuma-red/50': ssl.daysRemaining <= 7
+           }"
+            class="px-2 py-0.5 rounded-sm border text-[10px] font-mono font-semibold"
+           >
+            <span x-text="ssl.daysRemaining"></span>
+            d
+           </div>
+           <div class="text-[10px] font-mono text-zinc-500">
+            <span x-text="new Date(ssl.expiresAt).toLocaleDateString()"></span>
+           </div>
+          </div>
+         </div>
+        </template>
+       </div>
+      </div>
+     </div>
+     <button
+      @click="activeView = 'servers'"
+      class="mt-4 text-zinc-500 hover:text-zinc-400 flex items-center gap-1 text-xs font-mono"
+     >
+      <i data-lucide="arrow-left" class="w-3 h-3"></i>
+      Back
+     </button>
+    </div>
+   </main>
+  </div>
+
+  <!-- Add Server Modal -->
+  <div
+   x-show="showAddServer"
+   x-cloak
+   class="fixed inset-0 bg-black/80 flex items-center justify-center z-50"
+   @keydown.escape.window="showAddServer = false"
+  >
+   <div
+    class="bg-kuma-dark rounded shadow-2xl w-full max-w-md mx-4 border border-zinc-800"
+    @click.away="showAddServer = false"
+   >
+    <div class="px-4 py-3 border-b border-zinc-800 flex items-center gap-2">
+     <i data-lucide="server" class="w-4 h-4 text-kuma-green"></i>
+     <h3
+      class="text-sm font-mono font-semibold text-white uppercase tracking-wide"
+     >
+      Add Server
+     </h3>
+    </div>
+    <form @submit.prevent="addServer()">
+     <div class="p-4 space-y-3">
+      <div>
+       <label class="block text-[10px] font-mono text-zinc-500 mb-1 uppercase">
+        Name
+       </label>
+       <input
+        type="text"
+        x-model="newServer.name"
+        required
+        class="w-full px-3 py-2 bg-kuma-darker border border-zinc-700 rounded text-white text-sm font-mono"
+        placeholder="Web Server 1"
+       />
+      </div>
+      <div class="grid grid-cols-3 gap-3">
+       <div class="col-span-2">
+        <label class="block text-[10px] font-mono text-zinc-500 mb-1 uppercase">
+         Host
+        </label>
+        <input
+         type="text"
+         x-model="newServer.host"
+         required
+         class="w-full px-3 py-2 bg-kuma-darker border border-zinc-700 rounded text-white text-sm font-mono"
+         placeholder="10.0.0.1"
+        />
+       </div>
+       <div>
+        <label class="block text-[10px] font-mono text-zinc-500 mb-1 uppercase">
+         Port
+        </label>
+        <input
+         type="number"
+         x-model="newServer.port"
+         class="w-full px-3 py-2 bg-kuma-darker border border-zinc-700 rounded text-white text-sm font-mono"
+        />
+       </div>
+      </div>
+      <div>
+       <label class="block text-[10px] font-mono text-zinc-500 mb-1 uppercase">
+        Username
+       </label>
+       <input
+        type="text"
+        x-model="newServer.username"
+        required
+        class="w-full px-3 py-2 bg-kuma-darker border border-zinc-700 rounded text-white text-sm font-mono"
+        placeholder="root"
+       />
+      </div>
+      <div>
+       <label class="block text-[10px] font-mono text-zinc-500 mb-1 uppercase">
+        Jump Server
+       </label>
+       <select
+        x-model="newServer.jump_server_id"
+        class="w-full px-3 py-2 bg-kuma-darker border border-zinc-700 rounded text-white text-sm font-mono"
+       >
+        <option value="">None (Direct)</option>
+        <template x-for="js in jumpServers" :key="js.id">
+         <option :value="js.id" x-text="js.name"></option>
+        </template>
+       </select>
+      </div>
+      <div>
+       <label class="block text-[10px] font-mono text-zinc-500 mb-1 uppercase">
+        Environment
+       </label>
+       <div class="flex gap-2">
+        <label class="flex-1 cursor-pointer">
+         <input
+          type="radio"
+          x-model="newServer.environment"
+          value="development"
+          class="sr-only peer"
+         />
+         <div
+          class="px-3 py-2 text-center rounded border border-zinc-700 bg-kuma-darker peer-checked:border-kuma-green peer-checked:bg-kuma-green/20 peer-checked:text-kuma-green text-zinc-500 text-xs font-mono"
+         >
+          DEV
+         </div>
+        </label>
+        <label class="flex-1 cursor-pointer">
+         <input
+          type="radio"
+          x-model="newServer.environment"
+          value="staging"
+          class="sr-only peer"
+         />
+         <div
+          class="px-3 py-2 text-center rounded border border-zinc-700 bg-kuma-darker peer-checked:border-kuma-yellow peer-checked:bg-kuma-yellow/20 peer-checked:text-kuma-yellow text-zinc-500 text-xs font-mono"
+         >
+          STG
+         </div>
+        </label>
+        <label class="flex-1 cursor-pointer">
+         <input
+          type="radio"
+          x-model="newServer.environment"
+          value="production"
+          class="sr-only peer"
+         />
+         <div
+          class="px-3 py-2 text-center rounded border border-zinc-700 bg-kuma-darker peer-checked:border-kuma-red peer-checked:bg-kuma-red/20 peer-checked:text-kuma-red text-zinc-500 text-xs font-mono"
+         >
+          PROD
+         </div>
+        </label>
+       </div>
+      </div>
+      <!-- Advanced Monitoring Options -->
+      <div class="border-t border-zinc-800 pt-3 mt-3">
+       <div
+        class="text-[10px] font-mono text-zinc-500 mb-2 flex items-center gap-1 uppercase"
+       >
+        <i data-lucide="settings-2" class="w-3 h-3"></i>
+        Advanced Monitoring
+       </div>
+       <!-- HTTP Check -->
+       <div class="mb-3">
+        <label class="flex items-center gap-2 cursor-pointer mb-1">
+         <input
+          type="checkbox"
+          x-model="newServer.http_check_enabled"
+          class="w-3.5 h-3.5 rounded-sm border-zinc-700 bg-kuma-darker text-kuma-green focus:ring-kuma-green"
+         />
+         <span class="text-zinc-400 text-xs font-mono">HTTP Check</span>
+        </label>
+        <div x-show="newServer.http_check_enabled" class="ml-5 space-y-1">
+         <input
+          type="url"
+          x-model="newServer.http_check_url"
+          class="w-full px-2.5 py-1.5 bg-kuma-darker border border-zinc-700 rounded text-white text-xs font-mono"
+          placeholder="https://example.com/health"
+         />
+         <div class="flex gap-2 items-center">
+          <input
+           type="number"
+           x-model="newServer.http_check_expected_status"
+           class="w-16 px-2 py-1.5 bg-kuma-darker border border-zinc-700 rounded text-white text-xs font-mono"
+           placeholder="200"
+          />
+          <span class="text-zinc-600 text-[10px] font-mono">
+           Expected status
+          </span>
+         </div>
+        </div>
+       </div>
+       <!-- TCP Check -->
+       <div class="mb-3">
+        <label class="flex items-center gap-2 cursor-pointer mb-1">
+         <input
+          type="checkbox"
+          x-model="newServer.tcp_check_enabled"
+          class="w-3.5 h-3.5 rounded-sm border-zinc-700 bg-kuma-darker text-kuma-green focus:ring-kuma-green"
+         />
+         <span class="text-zinc-400 text-xs font-mono">TCP Port Check</span>
+        </label>
+        <div x-show="newServer.tcp_check_enabled" class="ml-5">
+         <input
+          type="text"
+          x-model="newServer.tcp_check_ports"
+          class="w-full px-2.5 py-1.5 bg-kuma-darker border border-zinc-700 rounded text-white text-xs font-mono"
+          placeholder="80, 443, 3306"
+         />
+         <span class="text-zinc-600 text-[10px] font-mono">
+          Comma-separated ports
+         </span>
+        </div>
+       </div>
+       <!-- SSL Check -->
+       <div>
+        <label class="flex items-center gap-2 cursor-pointer mb-1">
+         <input
+          type="checkbox"
+          x-model="newServer.ssl_check_enabled"
+          class="w-3.5 h-3.5 rounded-sm border-zinc-700 bg-kuma-darker text-kuma-green focus:ring-kuma-green"
+         />
+         <span class="text-zinc-400 text-xs font-mono">
+          SSL Certificate Monitoring
+         </span>
+        </label>
+        <div x-show="newServer.ssl_check_enabled" class="ml-5 space-y-1">
+         <input
+          type="text"
+          x-model="newServer.ssl_check_domain"
+          class="w-full px-2.5 py-1.5 bg-kuma-darker border border-zinc-700 rounded text-white text-xs font-mono"
+          placeholder="example.com"
+         />
+         <div class="flex gap-2 items-center">
+          <input
+           type="number"
+           x-model="newServer.ssl_warning_days"
+           class="w-16 px-2 py-1.5 bg-kuma-darker border border-zinc-700 rounded text-white text-xs font-mono"
+           placeholder="30"
+          />
+          <span class="text-zinc-600 text-[10px] font-mono">
+           Days before expiry warning
+          </span>
+         </div>
+        </div>
+       </div>
+      </div>
+     </div>
+     <div class="px-4 py-3 border-t border-zinc-800 flex justify-end gap-2">
+      <button
+       type="button"
+       @click="showAddServer = false"
+       class="px-3 py-1.5 text-zinc-500 hover:text-zinc-300 text-xs font-mono"
+      >
+       CANCEL
+      </button>
+      <button
+       type="submit"
+       class="px-4 py-1.5 bg-kuma-green hover:brightness-110 rounded text-black text-xs font-mono font-semibold flex items-center gap-1.5"
+      >
+       <i data-lucide="plus" class="w-3 h-3"></i>
+       ADD
+      </button>
+     </div>
+    </form>
+   </div>
+  </div>
+
+  <!-- Add Jump Server Modal -->
+  <div
+   x-show="showAddJumpServer"
+   x-cloak
+   class="fixed inset-0 bg-black/80 flex items-center justify-center z-50"
+   @keydown.escape.window="showAddJumpServer = false"
+  >
+   <div
+    class="bg-kuma-dark rounded shadow-2xl w-full max-w-md mx-4 border border-zinc-800"
+    @click.away="showAddJumpServer = false"
+   >
+    <div class="px-4 py-3 border-b border-zinc-800 flex items-center gap-2">
+     <i data-lucide="arrow-right-left" class="w-4 h-4 text-kuma-green"></i>
+     <h3
+      class="text-sm font-mono font-semibold text-white uppercase tracking-wide"
+     >
+      Add Jump Server
+     </h3>
+    </div>
+    <form @submit.prevent="addJumpServer()">
+     <div class="p-4 space-y-3">
+      <div>
+       <label class="block text-[10px] font-mono text-zinc-500 mb-1 uppercase">
+        Name
+       </label>
+       <input
+        type="text"
+        x-model="newJumpServer.name"
+        required
+        class="w-full px-3 py-2 bg-kuma-darker border border-zinc-700 rounded text-white text-sm font-mono"
+        placeholder="Jump Server"
+       />
+      </div>
+      <div class="grid grid-cols-3 gap-3">
+       <div class="col-span-2">
+        <label class="block text-[10px] font-mono text-zinc-500 mb-1 uppercase">
+         Host
+        </label>
+        <input
+         type="text"
+         x-model="newJumpServer.host"
+         required
+         class="w-full px-3 py-2 bg-kuma-darker border border-zinc-700 rounded text-white text-sm font-mono"
+        />
+       </div>
+       <div>
+        <label class="block text-[10px] font-mono text-zinc-500 mb-1 uppercase">
+         Port
+        </label>
+        <input
+         type="number"
+         x-model="newJumpServer.port"
+         class="w-full px-3 py-2 bg-kuma-darker border border-zinc-700 rounded text-white text-sm font-mono"
+        />
+       </div>
+      </div>
+      <div>
+       <label class="block text-[10px] font-mono text-zinc-500 mb-1 uppercase">
+        Username
+       </label>
+       <input
+        type="text"
+        x-model="newJumpServer.username"
+        required
+        class="w-full px-3 py-2 bg-kuma-darker border border-zinc-700 rounded text-white text-sm font-mono"
+       />
+      </div>
+      <div>
+       <label class="block text-[10px] font-mono text-zinc-500 mb-1 uppercase">
+        SSH Key Path
+       </label>
+       <input
+        type="text"
+        x-model="newJumpServer.private_key_path"
+        class="w-full px-3 py-2 bg-kuma-darker border border-zinc-700 rounded text-white text-sm font-mono"
+        placeholder="~/.ssh/id_rsa"
+       />
+      </div>
+     </div>
+     <div class="px-4 py-3 border-t border-zinc-800 flex justify-end gap-2">
+      <button
+       type="button"
+       @click="showAddJumpServer = false"
+       class="px-3 py-1.5 text-zinc-500 hover:text-zinc-300 text-xs font-mono"
+      >
+       CANCEL
+      </button>
+      <button
+       type="submit"
+       class="px-4 py-1.5 bg-kuma-green hover:brightness-110 rounded text-black text-xs font-mono font-semibold flex items-center gap-1.5"
+      >
+       <i data-lucide="plus" class="w-3 h-3"></i>
+       ADD
+      </button>
+     </div>
+    </form>
+   </div>
+  </div>
+
+  <!-- Edit Server Modal -->
+  <div
+   x-show="showEditServer"
+   x-cloak
+   class="fixed inset-0 bg-black/80 flex items-center justify-center z-50"
+   @keydown.escape.window="showEditServer = false"
+  >
+   <div
+    class="bg-kuma-dark rounded shadow-2xl w-full max-w-md mx-4 border border-zinc-800"
+    @click.away="showEditServer = false"
+   >
+    <div class="px-4 py-3 border-b border-zinc-800 flex items-center gap-2">
+     <i data-lucide="pencil" class="w-4 h-4 text-kuma-yellow"></i>
+     <h3
+      class="text-sm font-mono font-semibold text-white uppercase tracking-wide"
+     >
+      Edit Server
+     </h3>
+    </div>
+    <form @submit.prevent="updateServer()">
+     <div class="p-4 space-y-3">
+      <div>
+       <label class="block text-[10px] font-mono text-zinc-500 mb-1 uppercase">
+        Name
+       </label>
+       <input
+        type="text"
+        x-model="editServer.name"
+        required
+        class="w-full px-3 py-2 bg-kuma-darker border border-zinc-700 rounded text-white text-sm font-mono"
+       />
+      </div>
+      <div class="grid grid-cols-3 gap-3">
+       <div class="col-span-2">
+        <label class="block text-[10px] font-mono text-zinc-500 mb-1 uppercase">
+         Host
+        </label>
+        <input
+         type="text"
+         x-model="editServer.host"
+         required
+         class="w-full px-3 py-2 bg-kuma-darker border border-zinc-700 rounded text-white text-sm font-mono"
+        />
+       </div>
+       <div>
+        <label class="block text-[10px] font-mono text-zinc-500 mb-1 uppercase">
+         Port
+        </label>
+        <input
+         type="number"
+         x-model="editServer.port"
+         class="w-full px-3 py-2 bg-kuma-darker border border-zinc-700 rounded text-white text-sm font-mono"
+        />
+       </div>
+      </div>
+      <div>
+       <label class="block text-[10px] font-mono text-zinc-500 mb-1 uppercase">
+        Username
+       </label>
+       <input
+        type="text"
+        x-model="editServer.username"
+        required
+        class="w-full px-3 py-2 bg-kuma-darker border border-zinc-700 rounded text-white text-sm font-mono"
+       />
+      </div>
+      <div>
+       <label class="block text-[10px] font-mono text-zinc-500 mb-1 uppercase">
+        Jump Server
+       </label>
+       <select
+        x-model="editServer.jump_server_id"
+        class="w-full px-3 py-2 bg-kuma-darker border border-zinc-700 rounded text-white text-sm font-mono"
+       >
+        <option value="">None (Direct)</option>
+        <template x-for="js in jumpServers" :key="js.id">
+         <option :value="js.id" x-text="js.name"></option>
+        </template>
+       </select>
+      </div>
+      <div>
+       <label class="block text-[10px] font-mono text-zinc-500 mb-1 uppercase">
+        Environment
+       </label>
+       <div class="flex gap-2">
+        <label class="flex-1 cursor-pointer">
+         <input
+          type="radio"
+          x-model="editServer.environment"
+          value="development"
+          class="sr-only peer"
+         />
+         <div
+          class="px-3 py-2 text-center rounded border border-zinc-700 bg-kuma-darker peer-checked:border-kuma-green peer-checked:bg-kuma-green/20 peer-checked:text-kuma-green text-zinc-500 text-xs font-mono"
+         >
+          DEV
+         </div>
+        </label>
+        <label class="flex-1 cursor-pointer">
+         <input
+          type="radio"
+          x-model="editServer.environment"
+          value="staging"
+          class="sr-only peer"
+         />
+         <div
+          class="px-3 py-2 text-center rounded border border-zinc-700 bg-kuma-darker peer-checked:border-kuma-yellow peer-checked:bg-kuma-yellow/20 peer-checked:text-kuma-yellow text-zinc-500 text-xs font-mono"
+         >
+          STG
+         </div>
+        </label>
+        <label class="flex-1 cursor-pointer">
+         <input
+          type="radio"
+          x-model="editServer.environment"
+          value="production"
+          class="sr-only peer"
+         />
+         <div
+          class="px-3 py-2 text-center rounded border border-zinc-700 bg-kuma-darker peer-checked:border-kuma-red peer-checked:bg-kuma-red/20 peer-checked:text-kuma-red text-zinc-500 text-xs font-mono"
+         >
+          PROD
+         </div>
+        </label>
+       </div>
+      </div>
+      <!-- Advanced Monitoring Options -->
+      <div class="border-t border-zinc-800 pt-3 mt-3">
+       <div
+        class="text-[10px] font-mono text-zinc-500 mb-2 flex items-center gap-1 uppercase"
+       >
+        <i data-lucide="settings-2" class="w-3 h-3"></i>
+        Advanced Monitoring
+       </div>
+       <!-- HTTP Check -->
+       <div class="mb-3">
+        <label class="flex items-center gap-2 cursor-pointer mb-1">
+         <input
+          type="checkbox"
+          x-model="editServer.http_check_enabled"
+          class="w-3.5 h-3.5 rounded-sm border-zinc-700 bg-kuma-darker text-kuma-green focus:ring-kuma-green"
+         />
+         <span class="text-zinc-400 text-xs font-mono">HTTP Check</span>
+        </label>
+        <div x-show="editServer.http_check_enabled" class="ml-5 space-y-1">
+         <input
+          type="url"
+          x-model="editServer.http_check_url"
+          class="w-full px-2.5 py-1.5 bg-kuma-darker border border-zinc-700 rounded text-white text-xs font-mono"
+          placeholder="https://example.com/health"
+         />
+         <div class="flex gap-2 items-center">
+          <input
+           type="number"
+           x-model="editServer.http_check_expected_status"
+           class="w-16 px-2 py-1.5 bg-kuma-darker border border-zinc-700 rounded text-white text-xs font-mono"
+           placeholder="200"
+          />
+          <span class="text-zinc-600 text-[10px] font-mono">
+           Expected status
+          </span>
+         </div>
+        </div>
+       </div>
+       <!-- TCP Check -->
+       <div class="mb-3">
+        <label class="flex items-center gap-2 cursor-pointer mb-1">
+         <input
+          type="checkbox"
+          x-model="editServer.tcp_check_enabled"
+          class="w-3.5 h-3.5 rounded-sm border-zinc-700 bg-kuma-darker text-kuma-green focus:ring-kuma-green"
+         />
+         <span class="text-zinc-400 text-xs font-mono">TCP Port Check</span>
+        </label>
+        <div x-show="editServer.tcp_check_enabled" class="ml-5">
+         <input
+          type="text"
+          x-model="editServer.tcp_check_ports"
+          class="w-full px-2.5 py-1.5 bg-kuma-darker border border-zinc-700 rounded text-white text-xs font-mono"
+          placeholder="80, 443, 3306"
+         />
+         <span class="text-zinc-600 text-[10px] font-mono">
+          Comma-separated ports
+         </span>
+        </div>
+       </div>
+       <!-- SSL Check -->
+       <div>
+        <label class="flex items-center gap-2 cursor-pointer mb-1">
+         <input
+          type="checkbox"
+          x-model="editServer.ssl_check_enabled"
+          class="w-3.5 h-3.5 rounded-sm border-zinc-700 bg-kuma-darker text-kuma-green focus:ring-kuma-green"
+         />
+         <span class="text-zinc-400 text-xs font-mono">
+          SSL Certificate Monitoring
+         </span>
+        </label>
+        <div x-show="editServer.ssl_check_enabled" class="ml-5 space-y-1">
+         <input
+          type="text"
+          x-model="editServer.ssl_check_domain"
+          class="w-full px-2.5 py-1.5 bg-kuma-darker border border-zinc-700 rounded text-white text-xs font-mono"
+          placeholder="example.com"
+         />
+         <div class="flex gap-2 items-center">
+          <input
+           type="number"
+           x-model="editServer.ssl_warning_days"
+           class="w-16 px-2 py-1.5 bg-kuma-darker border border-zinc-700 rounded text-white text-xs font-mono"
+           placeholder="30"
+          />
+          <span class="text-zinc-600 text-[10px] font-mono">
+           Days before expiry warning
+          </span>
+         </div>
+        </div>
+       </div>
+      </div>
+     </div>
+     <div class="px-4 py-3 border-t border-zinc-800 flex justify-end gap-2">
+      <button
+       type="button"
+       @click="showEditServer = false"
+       class="px-3 py-1.5 text-zinc-500 hover:text-zinc-300 text-xs font-mono"
+      >
+       CANCEL
+      </button>
+      <button
+       type="submit"
+       class="px-4 py-1.5 bg-kuma-yellow hover:brightness-110 rounded text-black text-xs font-mono font-semibold flex items-center gap-1.5"
+      >
+       <i data-lucide="save" class="w-3 h-3"></i>
+       SAVE
+      </button>
+     </div>
+    </form>
+   </div>
+  </div>
+
+  <!-- Container Logs Modal -->
+  <div
+   x-show="docker.showLogs"
+   x-cloak
+   class="fixed inset-0 bg-black/80 flex items-center justify-center z-50"
+   @keydown.escape.window="docker.showLogs = false"
+  >
+   <div
+    class="bg-kuma-dark rounded shadow-2xl w-full max-w-4xl mx-4 border border-zinc-800 max-h-[80vh] flex flex-col"
+    @click.away="docker.showLogs = false"
+   >
+    <div
+     class="px-4 py-3 border-b border-zinc-800 flex justify-between items-center flex-shrink-0"
+    >
+     <h3
+      class="text-sm font-mono font-semibold text-white flex items-center gap-2 uppercase tracking-wide"
+     >
+      <i data-lucide="scroll-text" class="w-4 h-4 text-kuma-green"></i>
+      Logs
+      <span
+       class="text-[10px] font-normal text-zinc-500 lowercase"
+       x-text="docker.selectedContainer?.name"
+      ></span>
+     </h3>
+     <button
+      @click="docker.showLogs = false"
+      class="text-zinc-500 hover:text-white p-1"
+     >
+      <i data-lucide="x" class="w-4 h-4"></i>
+     </button>
+    </div>
+    <div class="flex-1 overflow-auto p-3">
+     <pre
+      class="text-[11px] text-zinc-300 font-mono whitespace-pre-wrap bg-kuma-darker p-3 rounded"
+      x-text="docker.logs || 'Loading...'"
+     ></pre>
+    </div>
+   </div>
+  </div>
+
+  <!-- Production Confirm Modal -->
+  <div
+   x-show="productionConfirm.show"
+   x-cloak
+   class="fixed inset-0 bg-black/90 flex items-center justify-center z-[100]"
+   @keydown.escape.window="productionConfirm.show = false"
+  >
+   <div
+    class="bg-kuma-dark rounded shadow-2xl w-full max-w-sm mx-4 border-2 border-kuma-red"
+    @click.away="productionConfirm.show = false"
+   >
+    <div
+     class="px-4 py-3 border-b border-zinc-800 flex items-center gap-2 bg-kuma-red/10"
+    >
+     <i data-lucide="alert-triangle" class="w-5 h-5 text-kuma-red"></i>
+     <div>
+      <h3
+       class="text-sm font-mono font-semibold text-white uppercase tracking-wide"
+      >
+       Production Warning
+      </h3>
+      <p class="text-kuma-red text-[10px] font-mono">Confirmation required</p>
+     </div>
+    </div>
+    <div class="p-4">
+     <p class="text-zinc-400 text-xs font-mono">
+      Performing
+      <span
+       class="text-kuma-red font-semibold"
+       x-text="productionConfirm.actionName"
+      ></span>
+      on:
+     </p>
+     <div class="bg-kuma-darker p-3 rounded mt-2 border border-kuma-red/30">
+      <div
+       class="font-mono text-sm text-white"
+       x-text="productionConfirm.serverName"
+      ></div>
+      <span
+       class="px-1.5 py-0.5 text-[10px] font-mono font-semibold rounded-sm bg-kuma-red/20 text-kuma-red border border-kuma-red/50"
+      >
+       PROD
+      </span>
+     </div>
+    </div>
+    <div class="px-4 py-3 border-t border-zinc-800 flex justify-end gap-2">
+     <button
+      @click="productionConfirm.show = false"
+      class="px-3 py-1.5 text-zinc-500 hover:text-zinc-300 text-xs font-mono"
+     >
+      CANCEL
+     </button>
+     <button
+      @click="confirmProductionAction()"
+      class="px-4 py-1.5 bg-kuma-red hover:brightness-110 rounded text-white text-xs font-mono font-semibold"
+     >
+      PROCEED
+     </button>
+    </div>
+   </div>
+  </div>
+
+  <!-- Toast -->
+  <div
+   x-show="toast.show"
+   x-cloak
+   x-transition
+   class="fixed bottom-4 right-4 z-50"
+  >
+   <div
+    :class="{'bg-kuma-green text-black': toast.type === 'success', 'bg-kuma-red text-white': toast.type === 'error', 'bg-zinc-700 text-white': toast.type === 'info'}"
+    class="px-4 py-2 rounded shadow-lg text-xs font-mono font-semibold flex items-center gap-2"
+   >
+    <i
+     data-lucide="check-circle"
+     class="w-3.5 h-3.5"
+     x-show="toast.type === 'success'"
+    ></i>
+    <i
+     data-lucide="x-circle"
+     class="w-3.5 h-3.5"
+     x-show="toast.type === 'error'"
+    ></i>
+    <i
+     data-lucide="info"
+     class="w-3.5 h-3.5"
+     x-show="toast.type === 'info'"
+    ></i>
+    <span x-text="toast.message"></span>
+   </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+ </body>
+</html>

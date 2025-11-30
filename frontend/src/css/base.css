@@ -1,0 +1,33 @@
+/* ==============================================
+   Server Monitoring - Base Styles
+   ============================================== */
+
+:root {
+ --kuma-green: #5cdd8b;
+ --kuma-red: #dc3545;
+ --kuma-yellow: #f0ad4e;
+ --kuma-gray: #6c757d;
+ --kuma-dark: #1a1a2e;
+ --kuma-darker: #0f0f1a;
+ --kuma-card: #2a2a4a;
+}
+
+[x-cloak] {
+ display: none !important;
+}
+
+/* Scrollbar */
+::-webkit-scrollbar {
+ width: 6px;
+ height: 6px;
+}
+::-webkit-scrollbar-track {
+ background: var(--kuma-darker);
+}
+::-webkit-scrollbar-thumb {
+ background: #4a4a6a;
+ border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+ background: #5a5a7a;
+}

@@ -1,0 +1,59 @@
+<!-- Docker Images Modal -->
+<div
+ x-show="docker.showImages"
+ x-cloak
+ class="fixed inset-0 bg-black/70 flex items-center justify-center z-50"
+ @keydown.escape.window="docker.showImages = false"
+>
+ <div
+  class="bg-kuma-dark rounded-2xl shadow-2xl w-full max-w-3xl mx-4 border border-gray-700 max-h-[80vh] flex flex-col"
+  @click.away="docker.showImages = false"
+ >
+  <div
+   class="p-6 border-b border-gray-700 flex justify-between items-center flex-shrink-0"
+  >
+   <h3 class="text-xl font-bold text-white flex items-center gap-2">
+    <i data-lucide="layers" class="w-6 h-6 text-blue-400"></i>
+    Docker Images
+   </h3>
+   <button
+    @click="docker.showImages = false"
+    class="text-gray-400 hover:text-white p-1"
+   >
+    <i data-lucide="x" class="w-5 h-5"></i>
+   </button>
+  </div>
+  <div class="flex-1 overflow-auto">
+   <table class="w-full">
+    <thead class="bg-kuma-darker sticky top-0">
+     <tr class="text-left text-sm text-gray-400">
+      <th class="p-4">Repository</th>
+      <th class="p-4">Tag</th>
+      <th class="p-4">ID</th>
+      <th class="p-4">Size</th>
+     </tr>
+    </thead>
+    <tbody class="divide-y divide-gray-700/50">
+     <template x-for="image in docker.images" :key="image.id">
+      <tr class="hover:bg-kuma-card/30">
+       <td class="p-4 font-medium text-white" x-text="image.repository"></td>
+       <td class="p-4 text-gray-400" x-text="image.tag"></td>
+       <td
+        class="p-4 font-mono text-sm text-gray-500"
+        x-text="image.id.substring(0, 12)"
+       ></td>
+       <td class="p-4 text-gray-400" x-text="image.size"></td>
+      </tr>
+     </template>
+    </tbody>
+   </table>
+   <div
+    x-show="docker.images.length === 0"
+    class="p-8 text-center text-gray-500"
+   >
+    <i data-lucide="inbox" class="w-8 h-8 mx-auto mb-2 opacity-50"></i>
+    No images found
+   </div>
+  </div>
+ </div>
+</div>

@@ -1,0 +1,281 @@
+<!-- Add Monitor Modal -->
+<div
+ x-show="showAddMonitor"
+ x-cloak
+ class="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
+ @click.self="showAddMonitor = false"
+>
+ <div
+  class="bg-kuma-card rounded-lg p-6 w-full max-w-lg mx-4 max-h-[90vh] overflow-y-auto"
+ >
+  <h3 class="text-xl font-bold text-white mb-4 flex items-center gap-2">
+   <i data-lucide="activity" class="w-5 h-5 text-blue-400"></i>
+   Add Monitor
+  </h3>
+
+  <form @submit.prevent="addMonitor()" class="space-y-4">
+   <!-- Server Selection -->
+   <div>
+    <label class="block text-sm text-gray-400 mb-1">Server *</label>
+    <select
+     x-model="newMonitor.server_id"
+     required
+     class="w-full bg-kuma-dark text-white px-3 py-2 rounded border border-gray-600 focus:border-blue-500 focus:outline-none"
+    >
+     <option value="">Select server...</option>
+     <template x-for="server in servers" :key="server.id">
+      <option
+       :value="server.id"
+       x-text="server.name + ' (' + server.host + ')'"
+      ></option>
+     </template>
+    </select>
+   </div>
+
+   <!-- Monitor Name -->
+   <div>
+    <label class="block text-sm text-gray-400 mb-1">Monitor Name *</label>
+    <input
+     type="text"
+     x-model="newMonitor.name"
+     required
+     placeholder="e.g., HTTP Health Check, Port 443, SSL cert..."
+     class="w-full bg-kuma-dark text-white px-3 py-2 rounded border border-gray-600 focus:border-blue-500 focus:outline-none"
+    />
+   </div>
+
+   <!-- Monitor Type -->
+   <div>
+    <label class="block text-sm text-gray-400 mb-1">Type *</label>
+    <select
+     x-model="newMonitor.type"
+     required
+     @change="newMonitor.config = {}"
+     class="w-full bg-kuma-dark text-white px-3 py-2 rounded border border-gray-600 focus:border-blue-500 focus:outline-none"
+    >
+     <option value="ping">SSH Ping</option>
+     <option value="http">HTTP Endpoint</option>
+     <option value="tcp">TCP Port</option>
+     <option value="ssl">SSL Certificate</option>
+     <option value="custom">Custom Script</option>
+    </select>
+   </div>
+
+   <!-- HTTP Config -->
+   <div
+    x-show="newMonitor.type === 'http'"
+    class="space-y-3 p-3 bg-kuma-dark/50 rounded-lg"
+   >
+    <div>
+     <label class="block text-sm text-gray-400 mb-1">URL *</label>
+     <input
+      type="url"
+      x-model="newMonitor.config.url"
+      placeholder="http://localhost:8080/health"
+      class="w-full bg-kuma-dark text-white px-3 py-2 rounded border border-gray-600 focus:border-blue-500 focus:outline-none"
+     />
+    </div>
+    <div class="grid grid-cols-2 gap-3">
+     <div>
+      <label class="block text-sm text-gray-400 mb-1">Method</label>
+      <select
+       x-model="newMonitor.config.method"
+       class="w-full bg-kuma-dark text-white px-3 py-2 rounded border border-gray-600 focus:border-blue-500 focus:outline-none"
+      >
+       <option value="GET">GET</option>
+       <option value="POST">POST</option>
+       <option value="HEAD">HEAD</option>
+      </select>
+     </div>
+     <div>
+      <label class="block text-sm text-gray-400 mb-1">Expected Status</label>
+      <input
+       type="number"
+       x-model="newMonitor.config.expectedStatus"
+       placeholder="200"
+       class="w-full bg-kuma-dark text-white px-3 py-2 rounded border border-gray-600 focus:border-blue-500 focus:outline-none"
+      />
+     </div>
+    </div>
+    <div>
+     <label class="block text-sm text-gray-400 mb-1">
+      Expected Body (optional)
+     </label>
+     <input
+      type="text"
+      x-model="newMonitor.config.expectedBody"
+      placeholder='e.g., "status":"ok"'
+      class="w-full bg-kuma-dark text-white px-3 py-2 rounded border border-gray-600 focus:border-blue-500 focus:outline-none"
+     />
+    </div>
+   </div>
+
+   <!-- TCP Config -->
+   <div
+    x-show="newMonitor.type === 'tcp'"
+    class="space-y-3 p-3 bg-kuma-dark/50 rounded-lg"
+   >
+    <div class="grid grid-cols-2 gap-3">
+     <div>
+      <label class="block text-sm text-gray-400 mb-1">Host</label>
+      <input
+       type="text"
+       x-model="newMonitor.config.host"
+       placeholder="localhost"
+       class="w-full bg-kuma-dark text-white px-3 py-2 rounded border border-gray-600 focus:border-blue-500 focus:outline-none"
+      />
+     </div>
+     <div>
+      <label class="block text-sm text-gray-400 mb-1">Port *</label>
+      <input
+       type="number"
+       x-model="newMonitor.config.port"
+       placeholder="3306"
+       class="w-full bg-kuma-dark text-white px-3 py-2 rounded border border-gray-600 focus:border-blue-500 focus:outline-none"
+      />
+     </div>
+    </div>
+   </div>
+
+   <!-- SSL Config -->
+   <div
+    x-show="newMonitor.type === 'ssl'"
+    class="space-y-3 p-3 bg-kuma-dark/50 rounded-lg"
+   >
+    <div class="grid grid-cols-2 gap-3">
+     <div>
+      <label class="block text-sm text-gray-400 mb-1">Host *</label>
+      <input
+       type="text"
+       x-model="newMonitor.config.host"
+       placeholder="example.com"
+       class="w-full bg-kuma-dark text-white px-3 py-2 rounded border border-gray-600 focus:border-blue-500 focus:outline-none"
+      />
+     </div>
+     <div>
+      <label class="block text-sm text-gray-400 mb-1">Port</label>
+      <input
+       type="number"
+       x-model="newMonitor.config.port"
+       placeholder="443"
+       class="w-full bg-kuma-dark text-white px-3 py-2 rounded border border-gray-600 focus:border-blue-500 focus:outline-none"
+      />
+     </div>
+    </div>
+    <div class="grid grid-cols-2 gap-3">
+     <div>
+      <label class="block text-sm text-gray-400 mb-1">Warning Days</label>
+      <input
+       type="number"
+       x-model="newMonitor.config.warningDays"
+       placeholder="30"
+       class="w-full bg-kuma-dark text-white px-3 py-2 rounded border border-gray-600 focus:border-blue-500 focus:outline-none"
+      />
+     </div>
+     <div>
+      <label class="block text-sm text-gray-400 mb-1">Critical Days</label>
+      <input
+       type="number"
+       x-model="newMonitor.config.criticalDays"
+       placeholder="7"
+       class="w-full bg-kuma-dark text-white px-3 py-2 rounded border border-gray-600 focus:border-blue-500 focus:outline-none"
+      />
+     </div>
+    </div>
+   </div>
+
+   <!-- Custom Script Config -->
+   <div
+    x-show="newMonitor.type === 'custom'"
+    class="space-y-3 p-3 bg-kuma-dark/50 rounded-lg"
+   >
+    <div>
+     <label class="block text-sm text-gray-400 mb-1">Script *</label>
+     <textarea
+      x-model="newMonitor.config.script"
+      rows="4"
+      placeholder="#!/bin/bash
+# Your monitoring script
+echo 'OK'"
+      class="w-full bg-kuma-dark text-white px-3 py-2 rounded border border-gray-600 focus:border-blue-500 focus:outline-none font-mono text-sm"
+     ></textarea>
+    </div>
+    <div class="grid grid-cols-2 gap-3">
+     <div>
+      <label class="block text-sm text-gray-400 mb-1">Expected Exit Code</label>
+      <input
+       type="number"
+       x-model="newMonitor.config.expectedExitCode"
+       placeholder="0"
+       class="w-full bg-kuma-dark text-white px-3 py-2 rounded border border-gray-600 focus:border-blue-500 focus:outline-none"
+      />
+     </div>
+     <div>
+      <label class="block text-sm text-gray-400 mb-1">Timeout (seconds)</label>
+      <input
+       type="number"
+       x-model="newMonitor.config.timeout"
+       placeholder="30"
+       class="w-full bg-kuma-dark text-white px-3 py-2 rounded border border-gray-600 focus:border-blue-500 focus:outline-none"
+      />
+     </div>
+    </div>
+    <div>
+     <label class="block text-sm text-gray-400 mb-1">
+      Expected Output (optional)
+     </label>
+     <input
+      type="text"
+      x-model="newMonitor.config.expectedOutput"
+      placeholder="OK"
+      class="w-full bg-kuma-dark text-white px-3 py-2 rounded border border-gray-600 focus:border-blue-500 focus:outline-none"
+     />
+    </div>
+   </div>
+
+   <!-- Interval & Timeout -->
+   <div class="grid grid-cols-2 gap-4">
+    <div>
+     <label class="block text-sm text-gray-400 mb-1">
+      Check Interval (seconds)
+     </label>
+     <input
+      type="number"
+      x-model="newMonitor.interval_seconds"
+      min="10"
+      placeholder="60"
+      class="w-full bg-kuma-dark text-white px-3 py-2 rounded border border-gray-600 focus:border-blue-500 focus:outline-none"
+     />
+    </div>
+    <div>
+     <label class="block text-sm text-gray-400 mb-1">Timeout (seconds)</label>
+     <input
+      type="number"
+      x-model="newMonitor.timeout_seconds"
+      min="5"
+      placeholder="30"
+      class="w-full bg-kuma-dark text-white px-3 py-2 rounded border border-gray-600 focus:border-blue-500 focus:outline-none"
+     />
+    </div>
+   </div>
+
+   <!-- Actions -->
+   <div class="flex justify-end gap-3 pt-4">
+    <button
+     type="button"
+     @click="showAddMonitor = false"
+     class="px-4 py-2 bg-gray-600 hover:bg-gray-500 rounded-lg transition-colors"
+    >
+     Cancel
+    </button>
+    <button
+     type="submit"
+     class="px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors flex items-center gap-2"
+    >
+     <i data-lucide="plus" class="w-4 h-4"></i>
+     Add Monitor
+    </button>
+   </div>
+  </form>
+ </div>
+</div>

@@ -1,0 +1,31 @@
+{
+    "name": "server-monitoring",
+    "version": "1.0.0",
+    "type": "module",
+    "scripts": {
+        "dev": "bun run --watch src/index.ts",
+        "build:backend": "bun build src/index.ts --outdir dist --target bun",
+        "build:frontend": "cd frontend && bun run build",
+        "build": "bun run build:frontend",
+        "postinstall": "cd frontend && bun install",
+        "db:migrate": "bun run src/db/migrate.ts",
+        "db:seed": "bun run src/db/seed.ts",
+        "agent:install": "bun run scripts/install-agent.ts",
+        "test:ssh": "bun run scripts/test-ssh.ts"
+    },
+    "dependencies": {
+        "hono": "^4.6.0",
+        "ssh2": "^1.15.0",
+        "node-cron": "^3.0.3",
+        "ws": "^8.18.0",
+        "nanoid": "^5.0.8"
+    },
+    "devDependencies": {
+        "@types/node": "^22.9.0",
+        "@types/node-cron": "^3.0.11",
+        "@types/ssh2": "^1.15.1",
+        "@types/ws": "^8.5.13",
+        "bun-types": "^1.1.0",
+        "typescript": "^5.6.0"
+    }
+}

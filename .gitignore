@@ -1,0 +1,38 @@
+# Data directory
+data/
+!data/.gitkeep
+*.db
+*.db-wal
+*.db-shm
+
+# Dependencies
+node_modules/
+
+# Build
+dist/
+
+# Environment variables (IMPORTANT - never commit!)
+.env
+.env.*
+.env.local
+.env.production
+
+# OS
+.DS_Store
+
+# IDE
+.idea/
+.vscode/
+
+# Logs
+*.log
+
+# SSH keys (NEVER commit!)
+*.pem
+*.key
+id_rsa
+id_ed25519
+
+# Secrets
+*.secret
+secrets/

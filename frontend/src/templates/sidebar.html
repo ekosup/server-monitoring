@@ -1,0 +1,104 @@
+<!-- Sidebar Component -->
+<aside
+ class="w-80 bg-kuma-dark border-r border-gray-700 flex flex-col flex-shrink-0"
+>
+ <!-- Header -->
+ <div class="p-4 border-b border-gray-700">
+  <div class="flex items-center justify-between">
+   <h1 class="text-xl font-bold text-white flex items-center gap-2">
+    <i data-lucide="activity" class="w-6 h-6 text-blue-400"></i>
+    Server Monitoring
+   </h1>
+   <button
+    @click="showAddServer = true"
+    class="p-2 hover:bg-kuma-card rounded-lg transition-colors"
+    title="Add Server"
+   >
+    <i data-lucide="plus" class="w-5 h-5"></i>
+   </button>
+  </div>
+
+  <!-- Stats -->
+  <div class="flex gap-3 mt-3 text-sm">
+   <div class="flex items-center gap-1.5">
+    <span class="w-2.5 h-2.5 rounded-full bg-kuma-green"></span>
+    <span class="font-medium" x-text="stats.up">0</span>
+   </div>
+   <div class="flex items-center gap-1.5">
+    <span class="w-2.5 h-2.5 rounded-full bg-kuma-red"></span>
+    <span class="font-medium" x-text="stats.down">0</span>
+   </div>
+   <div class="flex items-center gap-1.5">
+    <span class="w-2.5 h-2.5 rounded-full bg-kuma-yellow"></span>
+    <span class="font-medium" x-text="stats.degraded">0</span>
+   </div>
+   <div class="flex items-center gap-1.5">
+    <span class="w-2.5 h-2.5 rounded-full bg-kuma-gray"></span>
+    <span class="font-medium" x-text="stats.unknown">0</span>
+   </div>
+  </div>
+ </div>
+
+ <!-- Check All Button -->
+ <div class="p-3 border-b border-gray-700">
+  <button
+   @click="checkAll()"
+   :disabled="checking"
+   class="w-full py-2.5 px-4 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded-lg font-medium transition-all flex items-center justify-center gap-2"
+  >
+   <i
+    data-lucide="refresh-cw"
+    class="w-4 h-4"
+    :class="checking ? 'animate-spin' : ''"
+   ></i>
+   <span x-text="checking ? 'Checking...' : 'Check All'"></span>
+  </button>
+ </div>
+
+ <!-- Server List -->
+ <div class="flex-1 overflow-y-auto" x-ref="serverList">
+  <!-- Server items will be rendered here -->
+ </div>
+
+ <!-- Footer -->
+ <div class="p-3 border-t border-gray-700 space-y-2">
+  <div class="flex gap-2">
+   <button
+    @click="activeView = 'jump-servers'"
+    :class="activeView === 'jump-servers' ? 'bg-blue-600' : 'bg-kuma-card hover:bg-gray-600'"
+    class="flex-1 py-2 px-3 text-sm rounded-lg transition-colors flex items-center justify-center gap-2"
+   >
+    <i data-lucide="arrow-right-left" class="w-4 h-4"></i>
+    Jump
+   </button>
+   <button
+    @click="openDockerView()"
+    :class="activeView === 'docker' ? 'bg-blue-600' : 'bg-kuma-card hover:bg-gray-600'"
+    class="flex-1 py-2 px-3 text-sm rounded-lg transition-colors flex items-center justify-center gap-2"
+    :disabled="!selectedServer"
+    :title="!selectedServer ? 'Select a server first' : 'Docker Containers'"
+   >
+    <i data-lucide="container" class="w-4 h-4"></i>
+    Docker
+   </button>
+  </div>
+  <div class="flex gap-2">
+   <button
+    @click="openStatistics()"
+    :class="activeView === 'statistics' ? 'bg-blue-600' : 'bg-kuma-card hover:bg-gray-600'"
+    class="flex-1 py-2 px-3 text-sm rounded-lg transition-colors flex items-center justify-center gap-2"
+   >
+    <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
+    Statistics
+   </button>
+   <button
+    @click="activeView = 'activity'"
+    :class="activeView === 'activity' ? 'bg-blue-600' : 'bg-kuma-card hover:bg-gray-600'"
+    class="flex-1 py-2 px-3 text-sm rounded-lg transition-colors flex items-center justify-center gap-2"
+   >
+    <i data-lucide="list" class="w-4 h-4"></i>
+    Activity
+   </button>
+  </div>
+ </div>
+</aside>
